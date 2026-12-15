@@ -1,13 +1,8 @@
 title: Holdout Labs
-description: Small decision models for games.
+description: Small, fast AI models that make decisions inside games.
 author: Noah Persaud
 email: noah@holdoutlabs.ai
 url: "https://holdoutlabs.ai"
-theme: minima
-show_excerpts: true
 permalink: /:title/
-minima:
-  date_format: "%B %-d, %Y"
-header_pages: []
 exclude:
   - README.md

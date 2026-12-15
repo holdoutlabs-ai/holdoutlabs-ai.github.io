@@ -1,0 +1,116 @@
+---
+layout: default
+---
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">AI for game development</p>
+      <h1>Small, fast models that make decisions inside games.</h1>
+      <p class="lede">We build AI that runs in your game, on the player's own machine. We also put the newest AI models through real game-dev tests, and show the results on YouTube.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="{{ '/beat-the-bots/' | relative_url }}">Play Beat the Bots</a>
+        <a class="btn btn-ghost" href="#gamedecider">Meet GameDecider</a>
+      </div>
+    </div>
+
+    <figure class="decision-card" aria-label="An illustrative GameDecider decision">
+      <div class="card-top">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="card-label">gamedecider</span>
+      </div>
+      <dl class="card-io">
+        <dt>Scene</dt>
+        <dd>The player draws a sword at the counter of the blacksmith's shop.</dd>
+        <dt>Question</dt>
+        <dd>How does the shopkeeper feel now?</dd>
+      </dl>
+      <ul class="bars">
+        <li><span class="opt">afraid</span><span class="bar"><i style="width:71%"></i></span><span class="p">0.71</span></li>
+        <li><span class="opt">wary</span><span class="bar"><i style="width:22%"></i></span><span class="p">0.22</span></li>
+        <li><span class="opt">angry</span><span class="bar"><i style="width:6%"></i></span><span class="p">0.06</span></li>
+        <li><span class="opt">pleased</span><span class="bar"><i style="width:1%"></i></span><span class="p">0.01</span></li>
+      </ul>
+      <figcaption>Illustrative example. One forward pass, no text generated.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="gamedecider" class="section">
+  <div class="wrap">
+    <p class="eyebrow">Our first model</p>
+    <h2>GameDecider</h2>
+    <p class="section-lede">Give it a scene, one or more questions, and a set of options for each question. It returns a calibrated probability for every option, so your game can act on what the player actually did. v0.1 is out now under Apache-2.0.</p>
+
+    <div class="features">
+      <article class="feature">
+        <h3>One forward pass</h3>
+        <p>No text generation and no waiting on a chat model. Every option gets a probability in a single pass.</p>
+      </article>
+      <article class="feature">
+        <h3>Knows when it isn't sure</h3>
+        <p>When it isn't confident enough, it abstains, so your game can fall back to its own rules.</p>
+      </article>
+      <article class="feature">
+        <h3>Runs locally</h3>
+        <p>It runs on the player's machine, and the runtime makes no network connections.</p>
+      </article>
+    </div>
+
+    <div class="examples">
+      <span>Is the player threatening this NPC?</span>
+      <span>Did the player accept the quest?</span>
+      <span>Pleased, wary, angry or afraid?</span>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://huggingface.co/holdoutlabs/gamedecider">Get it on Hugging Face</a>
+      <a class="btn btn-ghost" href="https://huggingface.co/spaces/P1ayer-1/gamedecider-playground">Play Fool the Judge</a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap split">
+    <div class="split-copy">
+      <p class="eyebrow">Play in your browser</p>
+      <h2>Can you beat the bots?</h2>
+      <p>A 1v1 top-down arena shooter where your opponents were written by AI models for one of our game-dev tests. You get the same rules and the same view of the arena as the bots.</p>
+      <p class="muted">Runs entirely in your browser. Needs a keyboard and a mouse.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="{{ '/beat-the-bots/' | relative_url }}">Play now</a>
+      </div>
+    </div>
+    <div class="arena" aria-hidden="true">
+      <div class="arena-grid"></div>
+      <span class="unit you"></span>
+      <span class="unit bot"></span>
+      <span class="shot s1"></span>
+      <span class="shot s2"></span>
+      <span class="wall w1"></span>
+      <span class="wall w2"></span>
+      <span class="arena-tag">YOU vs BOT</span>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap youtube">
+    <div>
+      <p class="eyebrow">On YouTube</p>
+      <h2>AI in game development and 3D.</h2>
+      <p>We give AI models the same game-dev job and compare what they build: platformers, arena bots, Blender scenes and cars in a wind tunnel. When a tool claims to be faster, we measure it.</p>
+    </div>
+    <a class="btn btn-primary" href="https://www.youtube.com/@HoldoutLabs">Watch on YouTube</a>
+  </div>
+</section>
+
+<section class="section name">
+  <div class="wrap name-row">
+    <img src="{{ '/assets/img/mark.svg' | relative_url }}" alt="" width="72" height="72">
+    <div>
+      <h2>Why “Holdout”</h2>
+      <p>A holdout set is data a model never saw during training. We score our models on held-out data, because a test the model has already seen tells you nothing.</p>
+      <p class="muted">Questions, or a game you'd like to try GameDecider in? Email <a href="mailto:{{ site.email }}">{{ site.email }}</a>.</p>
+    </div>
+  </div>
+</section>
