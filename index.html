@@ -4,67 +4,72 @@ layout: default
 <section class="hero">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">AI for game development</p>
-      <h1>Small, fast models that make decisions inside games.</h1>
-      <p class="lede">We build AI that runs in your game, on the player's own machine. We also put the newest AI models through real game-dev tests, and show the results on YouTube.</p>
+      <p class="eyebrow">AI lab for games and 3D</p>
+      <h1>AI that understands the worlds you build.</h1>
+      <p class="lede">Holdout Labs builds AI for game development and 3D: animation that knows what's in your scene, clean 3D models from a prompt, and small models that run inside your game.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="{{ '/beat-the-bots/' | relative_url }}">Play Beat the Bots</a>
-        <a class="btn btn-ghost" href="#gamedecider">Meet GameDecider</a>
+        <a class="btn btn-primary" href="#work">See what we're building</a>
+        <a class="btn btn-ghost" href="https://www.youtube.com/@HoldoutLabs">Watch on YouTube</a>
       </div>
     </div>
 
-    <figure class="decision-card" aria-label="An illustrative GameDecider decision">
+    <figure class="scene-card" aria-label="Illustration of scene-aware animation">
       <div class="card-top">
         <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-        <span class="card-label">gamedecider</span>
+        <span class="card-label">scene-aware animation</span>
       </div>
-      <dl class="card-io">
-        <dt>Scene</dt>
-        <dd>The player draws a sword at the counter of the blacksmith's shop.</dd>
-        <dt>Question</dt>
-        <dd>How does the shopkeeper feel now?</dd>
-      </dl>
-      <ul class="bars">
-        <li><span class="opt">afraid</span><span class="bar"><i style="width:71%"></i></span><span class="p">0.71</span></li>
-        <li><span class="opt">wary</span><span class="bar"><i style="width:22%"></i></span><span class="p">0.22</span></li>
-        <li><span class="opt">angry</span><span class="bar"><i style="width:6%"></i></span><span class="p">0.06</span></li>
-        <li><span class="opt">pleased</span><span class="bar"><i style="width:1%"></i></span><span class="p">0.01</span></li>
-      </ul>
-      <figcaption>Illustrative example. One forward pass, no text generated.</figcaption>
+      <p class="prompt"><span>&gt;</span> pick up the apple</p>
+      <div class="scene" aria-hidden="true">
+        <div class="shelf"></div>
+        <span class="apple a-shelf"></span>
+        <div class="table"></div>
+        <span class="apple a-table"><b class="target"></b></span>
+        <span class="figure"><i class="head"></i><i class="arm"></i></span>
+        <span class="tag">apple · on the table</span>
+      </div>
+      <figcaption>Illustration. The character reaches for the apple that's actually in your scene.</figcaption>
     </figure>
   </div>
 </section>
 
-<section id="gamedecider" class="section">
+<section id="work" class="section">
   <div class="wrap">
-    <p class="eyebrow">Our first model</p>
-    <h2>GameDecider</h2>
-    <p class="section-lede">Give it a scene, one or more questions, and a set of options for each question. It returns a calibrated probability for every option, so your game can act on what the player actually did. v0.1 is out now under Apache-2.0.</p>
+    <p class="eyebrow">What we're building</p>
+    <h2>Models for animation, 3D and games.</h2>
+    <p class="section-lede">Some of it is product, some of it is research. Here's where each piece stands.</p>
 
-    <div class="features">
-      <article class="feature">
-        <h3>One forward pass</h3>
-        <p>No text generation and no waiting on a chat model. Every option gets a probability in a single pass.</p>
+    <div class="work-grid">
+      <article class="work">
+        <span class="badge badge-research">In research</span>
+        <h3>Scene-aware animation</h3>
+        <p>Animation models that understand the 3D environment around a character. Ask it to pick up the apple and it picks up the apple in your scene, instead of a generic one.</p>
       </article>
-      <article class="feature">
-        <h3>Knows when it isn't sure</h3>
-        <p>When it isn't confident enough, it abstains, so your game can fall back to its own rules.</p>
+      <article class="work">
+        <span class="badge badge-soon">Coming soon</span>
+        <h3>Clean 3D models from a prompt</h3>
+        <p>A text-to-3D service where a language model builds the model itself, so the geometry is clean and built for real use, without needlessly dense meshes, while still making high-quality assets.</p>
       </article>
-      <article class="feature">
-        <h3>Runs locally</h3>
-        <p>It runs on the player's machine, and the runtime makes no network connections.</p>
+      <article class="work">
+        <span class="badge badge-progress">In progress</span>
+        <h3>An AI that models in Blender</h3>
+        <p>We're fine-tuning an open model to get better at 3D modeling in Blender, at a lower cost.</p>
       </article>
-    </div>
-
-    <div class="examples">
-      <span>Is the player threatening this NPC?</span>
-      <span>Did the player accept the quest?</span>
-      <span>Pleased, wary, angry or afraid?</span>
-    </div>
-
-    <div class="actions">
-      <a class="btn btn-primary" href="https://huggingface.co/holdoutlabs/gamedecider">Get it on Hugging Face</a>
-      <a class="btn btn-ghost" href="https://huggingface.co/spaces/P1ayer-1/gamedecider-playground">Play Fool the Judge</a>
+      <article class="work">
+        <span class="badge badge-out">Out now · v0.1</span>
+        <h3>GameDecider</h3>
+        <p>A small decision model that runs inside your game. Give it a scene, a question and some options, and it returns a calibrated probability for each one, or abstains when it isn't sure.</p>
+        <p class="links"><a href="https://huggingface.co/holdoutlabs/gamedecider">Hugging Face</a><a href="https://huggingface.co/spaces/P1ayer-1/gamedecider-playground">Try Fool the Judge</a></p>
+      </article>
+      <article class="work">
+        <span class="badge badge-later">Later</span>
+        <h3>A small LLM for NPCs</h3>
+        <p>A language model built for game characters, small enough to run inside the game.</p>
+      </article>
+      <article class="work">
+        <span class="badge badge-research">Ongoing</span>
+        <h3>AI research</h3>
+        <p>Open questions about how AI can understand and build game worlds, and honest tests of what today's models can and can't do.</p>
+      </article>
     </div>
   </div>
 </section>
@@ -110,7 +115,7 @@ layout: default
     <div>
       <h2>Why “Holdout”</h2>
       <p>A holdout set is data a model never saw during training. We score our models on held-out data, because a test the model has already seen tells you nothing.</p>
-      <p class="muted">Questions, or a game you'd like to try GameDecider in? Email <a href="mailto:{{ site.email }}">{{ site.email }}</a>.</p>
+      <p class="muted">Building a game or a 3D pipeline and want to try something early? Email <a href="mailto:{{ site.email }}">{{ site.email }}</a>.</p>
     </div>
   </div>
 </section>
