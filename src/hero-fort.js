@@ -1,6 +1,6 @@
 // Hero animation for holdoutlabs.ai: the holdout.
 // A voxel fort, built to match the Holdout Labs castle logo from the front, assembles itself on a
-// floating island at night, raises a shield and holds out against a volley of fire. The camera then
+// floating island at night, raises a shield and holds out against a siege of burning boulders. The camera then
 // swings round to face the gate, the island drops away and the fort settles into the logo.
 //
 // Everything is a pure function of the loop time t, so any frame can be rendered on its own
@@ -149,11 +149,22 @@ const shieldMat = () => new ShaderMaterial({
     uHits: { value: Array.from({ length: MAX_HITS }, () => new Vector4(0, 1, 0, -1)) },
   },
   vertexShader: `
+    uniform vec4 uHits[${MAX_HITS}];
     varying vec3 vN; varying vec3 vL;
     void main() {
       vL = position;
       vN = normalize(mat3(modelMatrix) * normal);
-      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+      vec3 pos = position;
+      vec3 p = normalize(position);
+      for (int i = 0; i < ${MAX_HITS}; i++) {
+        float age = uHits[i].w;
+        if (age < 0.0 || age > 1.2) continue;
+        float d = dot(p, uHits[i].xyz);
+        // the shield gives a little where it is struck, then springs back
+        float dent = smoothstep(0.8, 1.0, d) * exp(-age * 5.5) * cos(age * 18.0);
+        pos -= p * dent * 0.075;
+      }
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(pos, 1.0);
     }`,
   fragmentShader: `
     uniform float uOpacity, uTime; uniform vec3 uCamDir, uColor, uHitColor; uniform vec4 uHits[${MAX_HITS}];
@@ -171,11 +182,11 @@ const shieldMat = () => new ShaderMaterial({
       float hit = 0.0;
       for (int i = 0; i < ${MAX_HITS}; i++) {
         float age = uHits[i].w;
-        if (age < 0.0 || age > 1.6) continue;
+        if (age < 0.0 || age > 2.2) continue;
         float ang = acos(clamp(dot(p, uHits[i].xyz), -1.0, 1.0));
-        float ring = smoothstep(0.1, 0.0, abs(ang - age * 1.5)) * exp(-age * 2.2);
-        float core = smoothstep(0.32, 0.0, ang) * exp(-age * 5.0);
-        hit += ring * 0.9 + core * 0.9;
+        float ring = smoothstep(0.14, 0.0, abs(ang - age * 1.35)) * exp(-age * 1.8);
+        float core = smoothstep(0.42, 0.0, ang) * exp(-age * 4.0);
+        hit += ring * 1.0 + core * 0.7;
       }
       float base = fres * 0.6 + (grid + sweep) * (0.12 + fres * 0.7);
       vec3 col = uColor * base + uHitColor * hit * (0.6 + grid * 2.0);
@@ -239,6 +250,8 @@ export function start(container) {
   const doorLight = new PointLight(0xff5a3c, 0, 3.2, 1.8);
   doorLight.position.set(0, 0.32, 1.25);
   scene.add(doorLight);
+  const impactLight = new PointLight(0xff7a3a, 0, 5, 1.6);
+  scene.add(impactLight);
 
   // island
   const unit = new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
@@ -293,23 +306,44 @@ export function start(container) {
   dome.renderOrder = 2;
   scene.add(dome);
 
-  // the volley
+  // the siege: a few heavy, burning boulders lobbed at the fort. Each one breaks on the shield.
+  const BV = 0.1; // boulder voxel
   const shots = (() => {
-    const r = rng(23), list = [];
-    let tHit = 6.25;
-    for (let i = 0; i < 9; i++) {
-      const az = 0.8 + (r() - 0.5) * 4.4;
-      const el = 0.35 + r() * 0.7;
-      const n = new Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    const r = rng(31), list = [];
+    const plan = [
+      { tHit: 6.45, az: 1.85, el: 0.5, size: 1.0, side: 1 },
+      { tHit: 7.2, az: -0.15, el: 0.62, size: 1.1, side: -1 },
+      { tHit: 7.95, az: 1.45, el: 0.95, size: 1.0, side: 1 },
+      { tHit: 8.85, az: 0.35, el: 0.55, size: 1.4, side: -1 },
+    ];
+    for (const p of plan) {
+      const n = new Vector3(Math.cos(p.el) * Math.sin(p.az), Math.sin(p.el), Math.cos(p.el) * Math.cos(p.az));
       const hit = new Vector3(n.x * 1.8, n.y * 2.7, n.z * 1.8);
       const out = new Vector3(n.x, 0, n.z).normalize();
-      const from = hit.clone().addScaledVector(out, 3.4).add(new Vector3(0, 1.4 + r() * 1.2, 0));
-      const ctrl = from.clone().lerp(hit, 0.5).add(new Vector3(0, 0.9, 0));
-      list.push({ tHit, dur: 0.62 + r() * 0.12, n, hit, from, ctrl, sparks: Array.from({ length: 16 }, () => {
-        const v = new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiplyScalar(0.5).add(out.clone().multiplyScalar(0.6)).add(new Vector3(0, 0.5, 0));
-        return v.multiplyScalar(0.8 + r() * 1.4);
-      }) });
-      tHit += 0.3 + r() * 0.22;
+      // they come in from the side of the frame, so the arc reads across the screen
+      const cAz = 0.62 + 0.03 * p.tHit;
+      const right = new Vector3(Math.cos(cAz), 0, -Math.sin(cAz));
+      const from = hit.clone().addScaledVector(right, 3.0 * p.side).addScaledVector(out, 0.6).add(new Vector3(0, 2.5 - n.y * 1.1, 0));
+      const ctrl = hit.clone().lerp(from, 0.5).addScaledVector(right, 0.4 * p.side).add(new Vector3(0, 1.1, 0));
+      // a rough voxel rock: cells inside a lumpy sphere, some of them glowing
+      const cells = [];
+      const R = 2.3 * p.size;
+      for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) for (let z = -4; z <= 4; z++) {
+        const d = Math.hypot(x, y * 1.1, z) + (hash3(x + p.az * 9, y, z) - 0.5) * 1.1;
+        if (d > R) continue;
+        const surface = d > R - 1.2;
+        if (!surface) continue;
+        const ember = hash3(z, x + 3, y + p.el * 7) < 0.32;
+        const dir = new Vector3(x, y, z).normalize();
+        const vel = dir.multiplyScalar(0.7 + r() * 1.3).addScaledVector(out, 0.9 + r() * 0.8).add(new Vector3(0, 0.6 + r() * 1.1, 0));
+        cells.push({ o: new Vector3(x, y, z).multiplyScalar(BV), ember, vel, spin: new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), spinRate: 4 + r() * 8 });
+      }
+      list.push({ ...p, dur: 1.45, n, hit, out, from, ctrl, cells,
+        tumble: new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(),
+        sparks: Array.from({ length: 34 }, () => {
+          const v = new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiplyScalar(0.7).add(out.clone().multiplyScalar(0.8)).add(new Vector3(0, 0.7, 0));
+          return v.multiplyScalar(0.9 + r() * 2.2 * p.size);
+        }) });
     }
     return list;
   })();
@@ -317,18 +351,26 @@ export function start(container) {
     const a = s.from.clone().lerp(s.ctrl, k), b = s.ctrl.clone().lerp(s.hit, k);
     return a.lerp(b, k);
   };
-  const TRAIL = 7;
-  const boltMat = new MeshBasicMaterial({ color: new Color(6, 1.6, 0.8) });
-  const bolts = new InstancedMesh(new SphereGeometry(1, 12, 8), boltMat, shots.length * TRAIL);
-  bolts.frustumCulled = false;
-  scene.add(bolts);
-  const sparkN = shots.length * 16;
-  const sparkGeo = new BufferGeometry();
-  sparkGeo.setAttribute('position', new BufferAttribute(new Float32Array(sparkN * 3), 3));
-  sparkGeo.setAttribute('color', new BufferAttribute(new Float32Array(sparkN * 3), 3));
-  const sparks = new Points(sparkGeo, new PointsMaterial({ size: 0.06, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending }));
-  sparks.frustumCulled = false;
-  scene.add(sparks);
+  const rockCells = [], emberCells = [];
+  shots.forEach((s, si) => s.cells.forEach((c) => (c.ember ? emberCells : rockCells).push({ s, c })));
+  const rockMat = new MeshStandardMaterial({ color: 0x5b4b4c, roughness: 0.9, emissive: 0x6a220e, emissiveIntensity: 0.9 });
+  const rocks = new InstancedMesh(unit, rockMat, rockCells.length);
+  const emberMat = new MeshBasicMaterial({ color: new Color(5.0, 1.5, 0.45) });
+  const embers = new InstancedMesh(unit, emberMat, emberCells.length);
+  rocks.frustumCulled = embers.frustumCulled = false;
+  scene.add(rocks, embers);
+  // burning trail behind each boulder, and sparks where it breaks
+  const TRAIL = 72;
+  const trailN = shots.length * TRAIL, sparkN = shots.length * 34;
+  const fxGeo = new BufferGeometry();
+  fxGeo.setAttribute('position', new BufferAttribute(new Float32Array((trailN + sparkN) * 3), 3));
+  fxGeo.setAttribute('color', new BufferAttribute(new Float32Array((trailN + sparkN) * 3), 3));
+  // point sizes are in pixels with an orthographic camera, so they are set from the canvas height in resize()
+  const fx = new Points(fxGeo, new PointsMaterial({ size: 8, sizeAttenuation: false, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+  fx.frustumCulled = false;
+  scene.add(fx);
+  const trailJitter = Array.from({ length: trailN }, (_, i) => new Vector3(hash3(i, 1, 7) - 0.5, hash3(i, 5, 2) - 0.2, hash3(i, 9, 4) - 0.5));
+  const flightK = (s, tt) => { const k = clamp01(1 + (tt - s.tHit) / s.dur); return k * (0.55 + 0.45 * k); };
 
   // post
   const rt = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 });
@@ -369,51 +411,85 @@ export function start(container) {
     // glow
     windowMat.emissiveIntensity = 1.6 * ss(4.3, 5.0, t) * (0.9 + 0.1 * Math.sin(t * 7.3));
     let pulse = 0;
-    for (const s of shots) { const a = t - s.tHit; if (a >= 0 && a < 0.5) pulse = Math.max(pulse, 1 - a / 0.5); }
+    for (const s of shots) { const a = t - s.tHit; if (a >= 0 && a < 0.7) pulse = Math.max(pulse, (1 - a / 0.7) * s.size); }
     doorMat.emissiveIntensity = (0.55 * ss(4.6, 5.4, t) + 0.5 * pulse) * (1 - 0.75 * ss(10.4, 11.6, t));
     doorLight.intensity = (0.9 * ss(4.6, 5.4, t) + 1.1 * pulse) * (1 - ss(10.0, 11.0, t));
 
-    // ----- shield and volley -----
-    const shieldOn = ss(5.35, 5.95, t) * (1 - ss(9.55, 10.2, t));
+    // ----- shield and siege -----
+    const shieldOn = ss(5.35, 5.95, t) * (1 - ss(9.75, 10.3, t));
     const su = dome.material.uniforms;
     su.uOpacity.value = shieldOn;
     su.uTime.value = t;
     dome.visible = shieldOn > 0.001;
-    let bi = 0;
-    const sp = sparkGeo.attributes.position.array, sc = sparkGeo.attributes.color.array;
+    shots.forEach((s, i) => { const age = t - s.tHit; su.uHits.value[i].set(s.n.x, s.n.y, s.n.z, age >= 0 ? age * (1.15 - 0.15 * s.size) : -1); });
+    for (let i = shots.length; i < MAX_HITS; i++) su.uHits.value[i].w = -1;
+
+    const poseCells = (mesh, list, isEmber) => {
+      list.forEach(({ s, c }, n) => {
+        const age = t - s.tHit;
+        if (age < -s.dur || age > 2.2) { tmpS.setScalar(0); tmpP.set(0, -50, 0); tmpQ.identity(); }
+        else if (age < 0) {
+          const k = flightK(s, t);
+          tmpP.copy(bez(s, k));
+          tmpQ.setFromAxisAngle(s.tumble, t * 2.4);
+          tmpP.add(c.o.clone().applyQuaternion(tmpQ));
+          tmpS.setScalar(BV * 0.96);
+        } else {
+          tmpQ.setFromAxisAngle(s.tumble, s.tHit * 2.4);
+          tmpP.copy(s.hit).add(c.o.clone().applyQuaternion(tmpQ));
+          tmpP.addScaledVector(c.vel, age).y -= 3.2 * age * age;
+          tmpQ.setFromAxisAngle(c.spin, age * c.spinRate);
+          const life = isEmber ? 1 - ss(0.25, 1.1, age) : 1 - ss(1.3, 2.1, age);
+          tmpS.setScalar(BV * 0.96 * life);
+        }
+        tmpM.compose(tmpP, tmpQ, tmpS);
+        mesh.setMatrixAt(n, tmpM);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    poseCells(rocks, rockCells, false);
+    poseCells(embers, emberCells, true);
+
+    const fp = fxGeo.attributes.position.array, fc = fxGeo.attributes.color.array;
     shots.forEach((s, i) => {
-      const age = t - s.tHit;
-      su.uHits.value[i].set(s.n.x, s.n.y, s.n.z, age >= 0 ? age : -1);
-      const k = 1 + age / s.dur; // 0..1 in flight
       for (let q = 0; q < TRAIL; q++) {
-        const kq = k - q * 0.03;
-        if (kq > 0 && kq < 1 && age < 0) {
-          tmpP.copy(bez(s, kq));
-          tmpS.setScalar(0.05 * Math.pow(1 - q / TRAIL, 1.3));
-        } else { tmpS.setScalar(0); }
-        tmpM.compose(tmpP, tmpQ.identity(), tmpS);
-        bolts.setMatrixAt(bi++, tmpM);
+        const idx = (i * TRAIL + q) * 3;
+        const te = t - q * 0.0125;            // when this ember left the boulder
+        const ageE = t - te;
+        const live = te - s.tHit < 0 && te - s.tHit > -s.dur;
+        if (!live) { fc[idx] = fc[idx + 1] = fc[idx + 2] = 0; continue; }
+        const p = bez(s, flightK(s, te)), j = trailJitter[i * TRAIL + q];
+        fp[idx] = p.x + j.x * 0.12 * (0.4 + ageE * 3); fp[idx + 1] = p.y + j.y * 0.12 + ageE * 0.35; fp[idx + 2] = p.z + j.z * 0.12 * (0.4 + ageE * 3);
+        const f = Math.pow(1 - q / TRAIL, 1.6) * s.size;
+        fc[idx] = 1.3 * f; fc[idx + 1] = 0.5 * f * (1 - q / TRAIL * 0.6); fc[idx + 2] = 0.16 * f;
       }
+      const age = t - s.tHit;
       s.sparks.forEach((v, q) => {
-        const idx = (i * 16 + q) * 3;
-        if (age >= 0 && age < 0.7) {
-          sp[idx] = s.hit.x + v.x * age;
-          sp[idx + 1] = s.hit.y + v.y * age - 2.2 * age * age;
-          sp[idx + 2] = s.hit.z + v.z * age;
-          const f = Math.pow(1 - age / 0.7, 1.6);
-          sc[idx] = 2.4 * f; sc[idx + 1] = 0.9 * f; sc[idx + 2] = 0.45 * f;
-        } else { sc[idx] = sc[idx + 1] = sc[idx + 2] = 0; sp[idx] = sp[idx + 1] = sp[idx + 2] = 0; }
+        const idx = (trailN + i * 34 + q) * 3;
+        if (age >= 0 && age < 0.9) {
+          fp[idx] = s.hit.x + v.x * age; fp[idx + 1] = s.hit.y + v.y * age - 2.6 * age * age; fp[idx + 2] = s.hit.z + v.z * age;
+          const f = Math.pow(1 - age / 0.9, 1.4);
+          fc[idx] = 2.6 * f; fc[idx + 1] = 1.1 * f; fc[idx + 2] = 0.45 * f;
+        } else { fc[idx] = fc[idx + 1] = fc[idx + 2] = 0; }
       });
     });
-    bolts.instanceMatrix.needsUpdate = true;
-    sparkGeo.attributes.position.needsUpdate = true;
-    sparkGeo.attributes.color.needsUpdate = true;
+    fxGeo.attributes.position.needsUpdate = true;
+    fxGeo.attributes.color.needsUpdate = true;
+
+    // the impacts light the fort and shake the view a little
+    impactLight.intensity = 0;
+    for (const s of shots) {
+      const a = t - s.tHit;
+      if (a >= 0 && a < 1) { impactLight.position.copy(s.hit).multiplyScalar(0.92); impactLight.intensity = 2.0 * s.size * Math.exp(-a * 6); }
+    }
+    let shake = 0;
+    for (const s of shots) { const a = t - s.tHit; if (a >= 0 && a < 0.6) shake += s.size * Math.exp(-a * 8) * Math.sin(a * 55); }
 
     // ----- camera -----
     const kFront = ss(9.8, 11.7, t);
     const az = lerp(0.62 + 0.03 * t, 0, kFront);
     const el = lerp(0.5, 0, kFront);
-    const target = new Vector3(0, lerp(0.42, 0.9, kFront), 0);
+    const target = new Vector3(shake * 0.035, lerp(0.42, 0.9, kFront) + shake * 0.025, 0);
     const dist = 12;
     camera.position.set(target.x + Math.cos(el) * Math.sin(az) * dist, target.y + Math.sin(el) * dist, target.z + Math.cos(el) * Math.cos(az) * dist);
     camera.lookAt(target);
@@ -447,6 +523,7 @@ export function start(container) {
     renderer.setSize(w, h, false);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
+    fx.material.size = Math.max(3, h * dpr * 0.026);
   }
   resize();
   new ResizeObserver(() => { resize(); if (paused) renderAt(clock); }).observe(container);
