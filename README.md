@@ -6,4 +6,3 @@ Source for holdoutlabs.ai (GitHub Pages, plain Jekyll, no theme). The custom dom
 - `_drafts/` holds unpublished posts. GitHub Pages doesn't build them. To republish one, move it back to
   `_posts/` with a `YYYY-MM-DD-` prefix and add a posts list or link to it.
 
-Beat the Bots at /beat-the-bots/ is served from the separate `beat-the-bots` repo.
