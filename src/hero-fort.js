@@ -1,7 +1,8 @@
 // Hero animation for holdoutlabs.ai: the holdout.
 // A voxel fort, built to match the Holdout Labs castle logo from the front, assembles itself on a
-// floating island at night, raises a shield and holds out against a siege of burning boulders. The camera then
-// swings round to face the gate, the island drops away and the fort settles into the logo.
+// floating island at night. Time passes over it: dawn, day, dusk, then snow, with its lights still on.
+// The snow melts, the camera swings round to face the gate, the island drops away and the fort
+// settles into the logo.
 //
 // Everything is a pure function of the loop time t, so any frame can be rendered on its own
 // (window.__heroRender(t) makes the poster image and preview recordings; ?hero-t=N shows one frame).
@@ -11,7 +12,7 @@
 
 import {
   WebGLRenderer, Scene, OrthographicCamera, Color, Vector2, Vector3, Vector4, Matrix4, Quaternion, Object3D,
-  Mesh, Group, InstancedMesh, SphereGeometry, CircleGeometry, BufferGeometry, BufferAttribute, Points,
+  Mesh, Group, InstancedMesh, CircleGeometry, BufferGeometry, BufferAttribute, Points,
   MeshStandardMaterial, MeshBasicMaterial, PointsMaterial, ShaderMaterial,
   HemisphereLight, DirectionalLight, PointLight, CanvasTexture, SRGBColorSpace,
   PCFShadowMap, AdditiveBlending, ACESFilmicToneMapping, HalfFloatType, WebGLRenderTarget, FrontSide,
@@ -38,15 +39,6 @@ function rng(seed) {
 }
 const hash3 = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 
-function gradientTexture(stops, w = 4, h = 256) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  const grd = g.createLinearGradient(0, 0, 0, h);
-  for (const [o, col] of stops) grd.addColorStop(o, col);
-  g.fillStyle = grd; g.fillRect(0, 0, w, h);
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
-}
 function dotTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -139,61 +131,6 @@ function buildIsland() {
   return cells;
 }
 
-// ---------- shield shader ----------
-const MAX_HITS = 10;
-const shieldMat = () => new ShaderMaterial({
-  transparent: true, depthWrite: false, blending: AdditiveBlending, side: FrontSide,
-  uniforms: {
-    uOpacity: { value: 0 }, uTime: { value: 0 }, uCamDir: { value: new Vector3() },
-    uColor: { value: new Color(0.55, 0.45, 0.32) }, uHitColor: { value: new Color(2.0, 0.62, 0.32) },
-    uHits: { value: Array.from({ length: MAX_HITS }, () => new Vector4(0, 1, 0, -1)) },
-  },
-  vertexShader: `
-    uniform vec4 uHits[${MAX_HITS}];
-    varying vec3 vN; varying vec3 vL;
-    void main() {
-      vL = position;
-      vN = normalize(mat3(modelMatrix) * normal);
-      vec3 pos = position;
-      vec3 p = normalize(position);
-      for (int i = 0; i < ${MAX_HITS}; i++) {
-        float age = uHits[i].w;
-        if (age < 0.0 || age > 1.2) continue;
-        float d = dot(p, uHits[i].xyz);
-        // the shield gives a little where it is struck, then springs back
-        float dent = smoothstep(0.8, 1.0, d) * exp(-age * 5.5) * cos(age * 18.0);
-        pos -= p * dent * 0.075;
-      }
-      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(pos, 1.0);
-    }`,
-  fragmentShader: `
-    uniform float uOpacity, uTime; uniform vec3 uCamDir, uColor, uHitColor; uniform vec4 uHits[${MAX_HITS}];
-    varying vec3 vN; varying vec3 vL;
-    void main() {
-      vec3 n = normalize(vN);
-      vec3 p = normalize(vL);
-      float fres = pow(1.0 - abs(dot(n, uCamDir)), 2.6);
-      // faint hex-ish lattice
-      float lat = asin(clamp(p.y, -1.0, 1.0)) * 18.0;
-      float lon = atan(p.z, p.x) * 18.0 + mod(floor(lat), 2.0) * 1.5708;
-      float cell = max(abs(fract(lat) - 0.5), abs(fract(lon / 3.1416) - 0.5));
-      float grid = smoothstep(0.44, 0.5, cell) * 0.35;
-      float sweep = smoothstep(0.0, 0.12, 0.12 - abs(fract(p.y * 1.4 - uTime * 0.35) - 0.5)) * 0.35;
-      float hit = 0.0;
-      for (int i = 0; i < ${MAX_HITS}; i++) {
-        float age = uHits[i].w;
-        if (age < 0.0 || age > 2.2) continue;
-        float ang = acos(clamp(dot(p, uHits[i].xyz), -1.0, 1.0));
-        float ring = smoothstep(0.14, 0.0, abs(ang - age * 1.35)) * exp(-age * 1.8);
-        float core = smoothstep(0.42, 0.0, ang) * exp(-age * 4.0);
-        hit += ring * 1.0 + core * 0.7;
-      }
-      float base = fres * 0.6 + (grid + sweep) * (0.12 + fres * 0.7);
-      vec3 col = uColor * base + uHitColor * hit * (0.6 + grid * 2.0);
-      gl_FragColor = vec4(col * uOpacity, 1.0);
-    }`,
-});
-
 // ---------- scene ----------
 export function start(container) {
   const canvas = document.createElement('canvas');
@@ -214,10 +151,23 @@ export function start(container) {
   container.appendChild(canvas);
 
   const scene = new Scene();
-  scene.background = gradientTexture([[0, '#1c1830'], [0.55, '#151222'], [1, '#0f0e13']]);
+  // the sky: a screen-filling gradient whose colours follow the time of day
+  const sky = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { uTop: { value: new Color('#1c1830') }, uMid: { value: new Color('#151222') }, uBot: { value: new Color('#0f0e13') } },
+    vertexShader: 'varying float vY; void main() { vY = position.y * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+    fragmentShader: `uniform vec3 uTop, uMid, uBot; varying float vY;
+      void main() { float y = 1.0 - vY; vec3 c = y < 0.55 ? mix(uTop, uMid, y / 0.55) : mix(uMid, uBot, (y - 0.55) / 0.45); gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+      }`,
+  }));
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  scene.add(sky);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
 
-  // stars and moon
+  // stars
+  let starsMat;
   {
     const rand = rng(11);
     const n = 260, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
@@ -230,14 +180,17 @@ export function start(container) {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(pos, 3));
     g.setAttribute('color', new BufferAttribute(col, 3));
-    const stars = new Points(g, new PointsMaterial({ size: 0.075, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    starsMat = new PointsMaterial({ size: 0.075, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending });
+    const stars = new Points(g, starsMat);
     stars.name = 'stars';
     scene.add(stars);
   }
 
-  scene.add(new HemisphereLight(0xb4aec8, 0x1c1620, 0.75));
+  const hemi = new HemisphereLight(0xb4aec8, 0x1c1620, 0.75);
+  scene.add(hemi);
   const key = new DirectionalLight(0xffe2bd, 3.0);
-  key.position.set(-2.2, 4.2, 3.6);
+  const NIGHT_KEY = new Vector3(-2.2, 4.2, 3.6);
+  key.position.copy(NIGHT_KEY);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 0.5, far: 14 });
@@ -250,8 +203,6 @@ export function start(container) {
   const doorLight = new PointLight(0xff5a3c, 0, 3.2, 1.8);
   doorLight.position.set(0, 0.32, 1.25);
   scene.add(doorLight);
-  const impactLight = new PointLight(0xff7a3a, 0, 5, 1.6);
-  scene.add(impactLight);
 
   // island
   const unit = new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
@@ -300,77 +251,79 @@ export function start(container) {
   disc.renderOrder = -1;
   scene.add(disc);
 
-  // shield
-  const dome = new Mesh(new SphereGeometry(1, 96, 48, 0, Math.PI * 2, 0, Math.PI / 2), shieldMat());
-  dome.scale.set(1.8, 2.7, 1.8);
-  dome.renderOrder = 2;
-  scene.add(dome);
-
-  // the siege: a few heavy, burning boulders lobbed at the fort. Each one breaks on the shield.
-  const BV = 0.1; // boulder voxel
-  const shots = (() => {
-    const r = rng(31), list = [];
-    const plan = [
-      { tHit: 6.45, az: 1.85, el: 0.5, size: 1.0, side: 1 },
-      { tHit: 7.2, az: -0.15, el: 0.62, size: 1.1, side: -1 },
-      { tHit: 7.95, az: 1.45, el: 0.95, size: 1.0, side: 1 },
-      { tHit: 8.85, az: 0.35, el: 0.55, size: 1.4, side: -1 },
-    ];
-    for (const p of plan) {
-      const n = new Vector3(Math.cos(p.el) * Math.sin(p.az), Math.sin(p.el), Math.cos(p.el) * Math.cos(p.az));
-      const hit = new Vector3(n.x * 1.8, n.y * 2.7, n.z * 1.8);
-      const out = new Vector3(n.x, 0, n.z).normalize();
-      // they come in from the side of the frame, so the arc reads across the screen
-      const cAz = 0.62 + 0.03 * p.tHit;
-      const right = new Vector3(Math.cos(cAz), 0, -Math.sin(cAz));
-      const from = hit.clone().addScaledVector(right, 3.0 * p.side).addScaledVector(out, 0.6).add(new Vector3(0, 2.5 - n.y * 1.1, 0));
-      const ctrl = hit.clone().lerp(from, 0.5).addScaledVector(right, 0.4 * p.side).add(new Vector3(0, 1.1, 0));
-      // a rough voxel rock: cells inside a lumpy sphere, some of them glowing
-      const cells = [];
-      const R = 2.3 * p.size;
-      for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) for (let z = -4; z <= 4; z++) {
-        const d = Math.hypot(x, y * 1.1, z) + (hash3(x + p.az * 9, y, z) - 0.5) * 1.1;
-        if (d > R) continue;
-        const surface = d > R - 1.2;
-        if (!surface) continue;
-        const ember = hash3(z, x + 3, y + p.el * 7) < 0.32;
-        const dir = new Vector3(x, y, z).normalize();
-        const vel = dir.multiplyScalar(0.7 + r() * 1.3).addScaledVector(out, 0.9 + r() * 0.8).add(new Vector3(0, 0.6 + r() * 1.1, 0));
-        cells.push({ o: new Vector3(x, y, z).multiplyScalar(BV), ember, vel, spin: new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), spinRate: 4 + r() * 8 });
-      }
-      list.push({ ...p, dur: 1.45, n, hit, out, from, ctrl, cells,
-        tumble: new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(),
-        sparks: Array.from({ length: 34 }, () => {
-          const v = new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiplyScalar(0.7).add(out.clone().multiplyScalar(0.8)).add(new Vector3(0, 0.7, 0));
-          return v.multiplyScalar(0.9 + r() * 2.2 * p.size);
-        }) });
+  // ---------- time passing: the sky and light run through a day, then snow falls on the fort ----------
+  // Keyframes for the hours after the fort is built. Night is the look of the build and the logo.
+  const C = (h) => new Color(h);
+  const KEYS = [
+    { t: 5.6, top: C('#1c1830'), mid: C('#151222'), bot: C('#0f0e13'), key: C('#ffe2bd'), keyI: 3.0, hemiS: C('#b4aec8'), hemiG: C('#1c1620'), hemiI: 0.75, moonI: 1.1, glow: 1, stars: 1 },
+    { t: 6.5, top: C('#2a2a55'), mid: C('#8a5a7a'), bot: C('#f0a274'), key: C('#ffb07a'), keyI: 2.6, hemiS: C('#d8b4c4'), hemiG: C('#3a2a2e'), hemiI: 0.85, moonI: 0.3, glow: 0.55, stars: 0.15 },
+    { t: 7.3, top: C('#4a7fc4'), mid: C('#8db6df'), bot: C('#d7e6ef'), key: C('#fff3e2'), keyI: 2.7, hemiS: C('#cfe2ff'), hemiG: C('#4f4a3c'), hemiI: 1.25, moonI: 0, glow: 0.12, stars: 0 },
+    { t: 8.0, top: C('#4a7fc4'), mid: C('#8db6df'), bot: C('#d7e6ef'), key: C('#fff3e2'), keyI: 2.7, hemiS: C('#cfe2ff'), hemiG: C('#4f4a3c'), hemiI: 1.25, moonI: 0, glow: 0.12, stars: 0 },
+    { t: 8.7, top: C('#262646'), mid: C('#5e4868'), bot: C('#b46c5c'), key: C('#ff9a68'), keyI: 2.0, hemiS: C('#a99ab8'), hemiG: C('#2a2028'), hemiI: 0.8, moonI: 0.4, glow: 0.8, stars: 0.3 },
+    { t: 9.4, top: C('#1c1830'), mid: C('#151222'), bot: C('#0f0e13'), key: C('#ffe2bd'), keyI: 3.0, hemiS: C('#b4aec8'), hemiG: C('#1c1620'), hemiI: 0.75, moonI: 1.1, glow: 1, stars: 1 },
+  ];
+  const look = { top: new Color(), mid: new Color(), bot: new Color(), key: new Color(), hemiS: new Color(), hemiG: new Color() };
+  function lookAt(t) {
+    let a = KEYS[0], b = KEYS[0], k = 0;
+    if (t >= KEYS[KEYS.length - 1].t) a = b = KEYS[KEYS.length - 1];
+    else for (let i = 0; i < KEYS.length - 1; i++) {
+      if (t >= KEYS[i].t && t < KEYS[i + 1].t) { a = KEYS[i]; b = KEYS[i + 1]; k = ss(a.t, b.t, t); break; }
     }
-    return list;
-  })();
-  const bez = (s, k) => {
-    const a = s.from.clone().lerp(s.ctrl, k), b = s.ctrl.clone().lerp(s.hit, k);
-    return a.lerp(b, k);
+    for (const n of ['top', 'mid', 'bot', 'key', 'hemiS', 'hemiG']) look[n].copy(a[n]).lerp(b[n], k);
+    for (const n of ['keyI', 'hemiI', 'moonI', 'glow', 'stars']) look[n] = lerp(a[n], b[n], k);
+    return look;
+  }
+  const sunK = (t) => clamp01((t - 5.9) / 2.9); // the sun's path across the sky, east to west
+
+  // snow that settles on every upward face, then melts before the camera turns to the gate
+  const snowCells = [];
+  {
+    const occupied = new Set();
+    const all = [...fortDef.stone, ...fortDef.windows, ...fortDef.door];
+    for (const [i, j, k] of all) occupied.add(i + ',' + j + ',' + k);
+    for (const [i, j, k] of all) {
+      if (occupied.has(i + ',' + (j + 1) + ',' + k)) continue;
+      snowCells.push({ p: new Vector3((i - 8.5) * VS, (j + 1) * VS, (k - 8.5) * VS), s: VS, d: hash3(i, j, k), island: false });
+    }
+    const key3 = (x, y, z) => Math.round(x * 1000) + ',' + Math.round(y * 1000) + ',' + Math.round(z * 1000);
+    const isl = new Set(islandCells.map((c) => key3(c.x, c.y, c.z)));
+    for (const c of islandCells) {
+      if (isl.has(key3(c.x, c.y + c.s, c.z))) continue;
+      if (c.s === TS && c.y < -TS) continue; // only the top layer of the rock
+      if (c.s === TS && Math.hypot(c.x, c.z) < 0.95) continue; // under the fort
+      snowCells.push({ p: new Vector3(c.x, c.y + c.s / 2, c.z), s: c.s, d: hash3(c.x * 9, c.y * 7, c.z * 5), island: true });
+    }
+  }
+  const snowMat = new MeshStandardMaterial({ color: 0xf2f4fb, roughness: 0.85, metalness: 0 });
+  const snowFort = snowCells.filter((c) => !c.island), snowIsl = snowCells.filter((c) => c.island);
+  const snowFortM = new InstancedMesh(unit, snowMat, snowFort.length);
+  const snowIslM = new InstancedMesh(unit, snowMat, snowIsl.length);
+  snowFortM.receiveShadow = snowIslM.receiveShadow = true;
+  // instances start hidden, so the meshes can't be culled by a bounding sphere measured then
+  snowFortM.frustumCulled = snowIslM.frustumCulled = false;
+  scene.add(snowFortM);
+  islandGroup.add(snowIslM);
+  const poseSnow = (mesh, list, t) => {
+    list.forEach((c, n) => {
+      const grow = ss(8.15 + c.d * 0.55, 8.85 + c.d * 0.55, t);
+      const melt = 1 - ss(9.75 + c.d * 0.35, 10.25 + c.d * 0.35, t);
+      const h = c.s * (c.island ? 0.22 : 0.42) * grow * melt;
+      if (h < 1e-4) { tmpS.setScalar(0); tmpP.set(0, -50, 0); }
+      else { const w = c.s * lerp(0.35, 1, Math.min(grow, melt)); tmpP.copy(c.p).y += h / 2 - 0.004; tmpS.set(w, h, w); }
+      tmpM.compose(tmpP, tmpQ.identity(), tmpS);
+      mesh.setMatrixAt(n, tmpM);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
   };
-  const rockCells = [], emberCells = [];
-  shots.forEach((s, si) => s.cells.forEach((c) => (c.ember ? emberCells : rockCells).push({ s, c })));
-  const rockMat = new MeshStandardMaterial({ color: 0x5b4b4c, roughness: 0.9, emissive: 0x6a220e, emissiveIntensity: 0.9 });
-  const rocks = new InstancedMesh(unit, rockMat, rockCells.length);
-  const emberMat = new MeshBasicMaterial({ color: new Color(5.0, 1.5, 0.45) });
-  const embers = new InstancedMesh(unit, emberMat, emberCells.length);
-  rocks.frustumCulled = embers.frustumCulled = false;
-  scene.add(rocks, embers);
-  // burning trail behind each boulder, and sparks where it breaks
-  const TRAIL = 72;
-  const trailN = shots.length * TRAIL, sparkN = shots.length * 34;
-  const fxGeo = new BufferGeometry();
-  fxGeo.setAttribute('position', new BufferAttribute(new Float32Array((trailN + sparkN) * 3), 3));
-  fxGeo.setAttribute('color', new BufferAttribute(new Float32Array((trailN + sparkN) * 3), 3));
-  // point sizes are in pixels with an orthographic camera, so they are set from the canvas height in resize()
-  const fx = new Points(fxGeo, new PointsMaterial({ size: 8, sizeAttenuation: false, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending }));
-  fx.frustumCulled = false;
-  scene.add(fx);
-  const trailJitter = Array.from({ length: trailN }, (_, i) => new Vector3(hash3(i, 1, 7) - 0.5, hash3(i, 5, 2) - 0.2, hash3(i, 9, 4) - 0.5));
-  const flightK = (s, tt) => { const k = clamp01(1 + (tt - s.tHit) / s.dur); return k * (0.55 + 0.45 * k); };
+
+  // falling snow
+  const FLAKES = 520;
+  const flakeGeo = new BufferGeometry();
+  flakeGeo.setAttribute('position', new BufferAttribute(new Float32Array(FLAKES * 3), 3));
+  const flakeSeed = Array.from({ length: FLAKES }, (_, i) => [hash3(i, 2, 9) * 2 - 1, hash3(i, 7, 1) * 2 - 1, hash3(i, 4, 6), 0.7 + hash3(i, 8, 3) * 0.6]);
+  const flakes = new Points(flakeGeo, new PointsMaterial({ size: 3, sizeAttenuation: false, map: dotTexture(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+  flakes.frustumCulled = false;
+  scene.add(flakes);
 
   // post
   const rt = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 });
@@ -408,88 +361,47 @@ export function start(container) {
       fortStatic = !building;
     }
 
-    // glow
-    windowMat.emissiveIntensity = 1.6 * ss(4.3, 5.0, t) * (0.9 + 0.1 * Math.sin(t * 7.3));
-    let pulse = 0;
-    for (const s of shots) { const a = t - s.tHit; if (a >= 0 && a < 0.7) pulse = Math.max(pulse, (1 - a / 0.7) * s.size); }
-    doorMat.emissiveIntensity = (0.55 * ss(4.6, 5.4, t) + 0.5 * pulse) * (1 - 0.75 * ss(10.4, 11.6, t));
-    doorLight.intensity = (0.9 * ss(4.6, 5.4, t) + 1.1 * pulse) * (1 - ss(10.0, 11.0, t));
+    // ----- time passing -----
+    const L = lookAt(t);
+    sky.material.uniforms.uTop.value.copy(L.top);
+    sky.material.uniforms.uMid.value.copy(L.mid);
+    sky.material.uniforms.uBot.value.copy(L.bot);
+    hemi.color.copy(L.hemiS); hemi.groundColor.copy(L.hemiG); hemi.intensity = L.hemiI;
+    moon.intensity = L.moonI;
+    key.color.copy(L.key); key.intensity = L.keyI;
+    // the sun swings over the fort during the day, so the shadows move; at night the key stays where it was
+    const dayW = ss(5.7, 6.4, t) * (1 - ss(8.4, 9.3, t));
+    const a = lerp(-0.25, Math.PI + 0.25, sunK(t));
+    const sunPos = new Vector3(Math.cos(a) * 4.2, 1.0 + Math.sin(Math.min(Math.max(a, 0.05), Math.PI - 0.05)) * 3.8, -1.2 + Math.sin(a) * 2.4);
+    key.position.copy(NIGHT_KEY).lerp(sunPos, dayW);
+    starsMat.opacity = L.stars;
 
-    // ----- shield and siege -----
-    const shieldOn = ss(5.35, 5.95, t) * (1 - ss(9.75, 10.3, t));
-    const su = dome.material.uniforms;
-    su.uOpacity.value = shieldOn;
-    su.uTime.value = t;
-    dome.visible = shieldOn > 0.001;
-    shots.forEach((s, i) => { const age = t - s.tHit; su.uHits.value[i].set(s.n.x, s.n.y, s.n.z, age >= 0 ? age * (1.15 - 0.15 * s.size) : -1); });
-    for (let i = shots.length; i < MAX_HITS; i++) su.uHits.value[i].w = -1;
+    windowMat.emissiveIntensity = 1.6 * ss(4.3, 5.0, t) * L.glow * (0.92 + 0.08 * Math.sin(t * 5.1));
+    doorMat.emissiveIntensity = 0.55 * ss(4.6, 5.4, t) * lerp(0.5, 1, L.glow) * (1 - 0.75 * ss(10.4, 11.6, t));
+    doorLight.intensity = 0.9 * ss(4.6, 5.4, t) * L.glow * (1 - ss(10.0, 11.0, t));
 
-    const poseCells = (mesh, list, isEmber) => {
-      list.forEach(({ s, c }, n) => {
-        const age = t - s.tHit;
-        if (age < -s.dur || age > 2.2) { tmpS.setScalar(0); tmpP.set(0, -50, 0); tmpQ.identity(); }
-        else if (age < 0) {
-          const k = flightK(s, t);
-          tmpP.copy(bez(s, k));
-          tmpQ.setFromAxisAngle(s.tumble, t * 2.4);
-          tmpP.add(c.o.clone().applyQuaternion(tmpQ));
-          tmpS.setScalar(BV * 0.96);
-        } else {
-          tmpQ.setFromAxisAngle(s.tumble, s.tHit * 2.4);
-          tmpP.copy(s.hit).add(c.o.clone().applyQuaternion(tmpQ));
-          tmpP.addScaledVector(c.vel, age).y -= 3.2 * age * age;
-          tmpQ.setFromAxisAngle(c.spin, age * c.spinRate);
-          const life = isEmber ? 1 - ss(0.25, 1.1, age) : 1 - ss(1.3, 2.1, age);
-          tmpS.setScalar(BV * 0.96 * life);
-        }
-        tmpM.compose(tmpP, tmpQ, tmpS);
-        mesh.setMatrixAt(n, tmpM);
+    // snow
+    poseSnow(snowFortM, snowFort, t);
+    poseSnow(snowIslM, snowIsl, t);
+    const snowing = ss(7.95, 8.4, t) * (1 - ss(9.5, 10.0, t));
+    flakes.visible = snowing > 0.001;
+    flakes.material.opacity = 0.9 * snowing;
+    if (flakes.visible) {
+      const fp = flakeGeo.attributes.position.array;
+      flakeSeed.forEach(([u, v, ph, sp], i) => {
+        const fall = (ph + t * 0.16 * sp) % 1;
+        fp[i * 3] = u * 2.6 + Math.sin(t * 1.3 + ph * 20) * 0.08;
+        fp[i * 3 + 1] = 3.0 - fall * 4.6;
+        fp[i * 3 + 2] = v * 2.6 + Math.cos(t * 1.1 + ph * 17) * 0.08;
       });
-      mesh.instanceMatrix.needsUpdate = true;
-    };
-    poseCells(rocks, rockCells, false);
-    poseCells(embers, emberCells, true);
-
-    const fp = fxGeo.attributes.position.array, fc = fxGeo.attributes.color.array;
-    shots.forEach((s, i) => {
-      for (let q = 0; q < TRAIL; q++) {
-        const idx = (i * TRAIL + q) * 3;
-        const te = t - q * 0.0125;            // when this ember left the boulder
-        const ageE = t - te;
-        const live = te - s.tHit < 0 && te - s.tHit > -s.dur;
-        if (!live) { fc[idx] = fc[idx + 1] = fc[idx + 2] = 0; continue; }
-        const p = bez(s, flightK(s, te)), j = trailJitter[i * TRAIL + q];
-        fp[idx] = p.x + j.x * 0.12 * (0.4 + ageE * 3); fp[idx + 1] = p.y + j.y * 0.12 + ageE * 0.35; fp[idx + 2] = p.z + j.z * 0.12 * (0.4 + ageE * 3);
-        const f = Math.pow(1 - q / TRAIL, 1.6) * s.size;
-        fc[idx] = 1.3 * f; fc[idx + 1] = 0.5 * f * (1 - q / TRAIL * 0.6); fc[idx + 2] = 0.16 * f;
-      }
-      const age = t - s.tHit;
-      s.sparks.forEach((v, q) => {
-        const idx = (trailN + i * 34 + q) * 3;
-        if (age >= 0 && age < 0.9) {
-          fp[idx] = s.hit.x + v.x * age; fp[idx + 1] = s.hit.y + v.y * age - 2.6 * age * age; fp[idx + 2] = s.hit.z + v.z * age;
-          const f = Math.pow(1 - age / 0.9, 1.4);
-          fc[idx] = 2.6 * f; fc[idx + 1] = 1.1 * f; fc[idx + 2] = 0.45 * f;
-        } else { fc[idx] = fc[idx + 1] = fc[idx + 2] = 0; }
-      });
-    });
-    fxGeo.attributes.position.needsUpdate = true;
-    fxGeo.attributes.color.needsUpdate = true;
-
-    // the impacts light the fort and shake the view a little
-    impactLight.intensity = 0;
-    for (const s of shots) {
-      const a = t - s.tHit;
-      if (a >= 0 && a < 1) { impactLight.position.copy(s.hit).multiplyScalar(0.92); impactLight.intensity = 2.0 * s.size * Math.exp(-a * 6); }
+      flakeGeo.attributes.position.needsUpdate = true;
     }
-    let shake = 0;
-    for (const s of shots) { const a = t - s.tHit; if (a >= 0 && a < 0.6) shake += s.size * Math.exp(-a * 8) * Math.sin(a * 55); }
 
     // ----- camera -----
     const kFront = ss(9.8, 11.7, t);
     const az = lerp(0.62 + 0.03 * t, 0, kFront);
     const el = lerp(0.5, 0, kFront);
-    const target = new Vector3(shake * 0.035, lerp(0.42, 0.9, kFront) + shake * 0.025, 0);
+    const target = new Vector3(0, lerp(0.42, 0.9, kFront), 0);
     const dist = 12;
     camera.position.set(target.x + Math.cos(el) * Math.sin(az) * dist, target.y + Math.sin(el) * dist, target.z + Math.cos(el) * Math.cos(az) * dist);
     camera.lookAt(target);
@@ -498,7 +410,6 @@ export function start(container) {
     camera.top = viewH / 2; camera.bottom = -viewH / 2;
     camera.left = -viewH * aspect / 2; camera.right = viewH * aspect / 2;
     camera.updateProjectionMatrix();
-    camera.getWorldDirection(su.uCamDir.value);
 
     // ----- the island drops away and the logo disc appears -----
     const kDrop = ss(10.0, 11.3, t);
@@ -523,7 +434,7 @@ export function start(container) {
     renderer.setSize(w, h, false);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
-    fx.material.size = Math.max(3, h * dpr * 0.026);
+    flakes.material.size = Math.max(3, h * dpr * 0.012);
   }
   resize();
   new ResizeObserver(() => { resize(); if (paused) renderAt(clock); }).observe(container);
