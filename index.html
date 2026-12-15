@@ -13,21 +13,16 @@ layout: default
       </div>
     </div>
 
-    <figure class="scene-card" aria-label="Illustration of the goal of our scene-aware animation research">
+    <figure class="scene-card" aria-label="Animation of the Holdout Labs fort">
       <div class="card-top">
         <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-        <span class="card-label">research goal</span>
+        <span class="card-label">holdout · n.</span>
       </div>
-      <p class="prompt"><span>&gt;</span> pick up the apple</p>
-      <div class="scene" aria-hidden="true">
-        <div class="shelf"></div>
-        <span class="apple a-shelf"></span>
-        <div class="table"></div>
-        <span class="apple a-table"><b class="target"></b></span>
-        <span class="figure"><i class="head"></i><i class="arm"></i></span>
-        <span class="tag">apple · on the table</span>
+      <div class="scene" data-hero-scene>
+        <img class="scene-poster" src="{{ '/assets/img/hero-fort.jpg' | relative_url }}" alt="A voxel fort shaped like the Holdout Labs castle, on a floating island at night, under a glowing shield." width="1280" height="800">
+        <div class="scene-fade" aria-hidden="true"></div>
       </div>
-      <figcaption>Illustration of what our animation research is aiming for: the character reaches for the apple that's in the scene.</figcaption>
+      <figcaption>A holdout is a stronghold that holds out against attack. For us it's also the test a model never saw in training.</figcaption>
     </figure>
   </div>
 </section>
@@ -101,3 +96,5 @@ layout: default
     </div>
   </div>
 </section>
+
+<script type="module" src="{{ '/assets/js/hero-fort.js' | relative_url }}"></script>

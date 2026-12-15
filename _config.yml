@@ -6,3 +6,5 @@ url: "https://holdoutlabs.ai"
 permalink: /:title/
 exclude:
   - README.md
+  - src
+  - node_modules

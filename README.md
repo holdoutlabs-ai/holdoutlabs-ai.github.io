@@ -6,3 +6,16 @@ Source for holdoutlabs.ai (GitHub Pages, plain Jekyll, no theme). The custom dom
 - `_drafts/` holds unpublished posts. GitHub Pages doesn't build them. To republish one, move it back to
   `_posts/` with a `YYYY-MM-DD-` prefix and add a posts list or link to it.
 
+
+## Hero animation
+
+The homepage hero is a 14-second loop: a voxel fort builds itself on a floating island, a shield comes up and takes a
+volley of fire, then the camera swings to the front and the fort settles into the pixel-castle logo.
+The source is `src/hero-fort.js` (three.js, MIT, licence in `assets/js/LICENSE-three.txt`).
+It is bundled into `assets/js/hero-fort.js`:
+
+    npm i --no-save three esbuild
+    npx esbuild src/hero-fort.js --bundle --minify --format=esm --outfile=assets/js/hero-fort.js
+
+`assets/img/hero-fort.jpg` is the still shown before the scene loads and without WebGL. People who turn off motion
+see the logo frame. `/?hero-t=7.4` renders a single frame at that time instead of playing the loop.
