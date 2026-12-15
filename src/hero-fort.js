@@ -23,7 +23,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-const LOOP = 14;
+const LOOP = 14; // the scene's own timeline
+// The middle (the day passing and the snow, scene time MID_A..MID_B) plays faster than the rest,
+// so the loop people see is SHOWN seconds long. Times given to __heroRender and ?hero-t are shown time.
+const MID_A = 5.6, MID_B = 9.6, MID_LEN = 2.2;
+const SHOWN = LOOP - (MID_B - MID_A) + MID_LEN;
+const sceneTime = (u) => (u < MID_A ? u : u < MID_A + MID_LEN ? MID_A + (u - MID_A) * (MID_B - MID_A) / MID_LEN : u - MID_LEN + (MID_B - MID_A));
 const VS = 0.1; // fort voxel
 const TS = 0.2; // island voxel
 
@@ -337,7 +342,7 @@ export function start(container) {
   const tmpM = new Matrix4(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3(), Y = new Vector3(0, 1, 0);
   let fortStatic = false, lastT = -1;
 
-  function pose(t) {
+  function pose(t, shown) {
     // ----- fort assembly -----
     if (t < lastT) fortStatic = false;
     lastT = t;
@@ -389,7 +394,7 @@ export function start(container) {
     if (flakes.visible) {
       const fp = flakeGeo.attributes.position.array;
       flakeSeed.forEach(([u, v, ph, sp], i) => {
-        const fall = (ph + t * 0.16 * sp) % 1;
+        const fall = (ph + shown * 0.16 * sp) % 1;
         fp[i * 3] = u * 2.6 + Math.sin(t * 1.3 + ph * 20) * 0.08;
         fp[i * 3 + 1] = 3.0 - fall * 4.6;
         fp[i * 3 + 2] = v * 2.6 + Math.cos(t * 1.1 + ph * 17) * 0.08;
@@ -442,7 +447,8 @@ export function start(container) {
   let clock = 0, paused = false;
   function renderAt(t) {
     clock = t;
-    pose(((t % LOOP) + LOOP) % LOOP);
+    const u = ((t % SHOWN) + SHOWN) % SHOWN;
+    pose(sceneTime(u), u);
     composer.render();
   }
   window.__heroRender = renderAt;
@@ -452,7 +458,7 @@ export function start(container) {
   container.classList.add('is-live');
   if (still !== null || reduce) {
     paused = true;
-    renderAt(still !== null ? parseFloat(still) : 12.4);
+    renderAt(still !== null ? parseFloat(still) : SHOWN - 1.6);
     if (fade) fade.style.opacity = '0';
     return { renderAt };
   }

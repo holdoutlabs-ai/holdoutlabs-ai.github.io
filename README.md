@@ -9,7 +9,7 @@ Source for holdoutlabs.ai (GitHub Pages, plain Jekyll, no theme). The custom dom
 
 ## Hero animation
 
-The homepage hero is a 14-second loop: a voxel fort builds itself on a floating island, then a day passes over it and
+The homepage hero is a 12-second loop: a voxel fort builds itself on a floating island, then a day passes over it and
 snow falls while its lights stay on, then the camera swings to the front and the fort settles into the pixel-castle logo.
 The source is `src/hero-fort.js` (three.js, MIT, licence in `assets/js/LICENSE-three.txt`).
 It is bundled into `assets/js/hero-fort.js`:
@@ -18,4 +18,4 @@ It is bundled into `assets/js/hero-fort.js`:
     npx esbuild src/hero-fort.js --bundle --minify --format=esm --outfile=assets/js/hero-fort.js
 
 `assets/img/hero-fort.jpg` is the still shown before the scene loads and without WebGL. People who turn off motion
-see the logo frame. `/?hero-t=9.3` renders a single frame at that time instead of playing the loop.
+see the logo frame. `/?hero-t=7.6` renders a single frame at that time instead of playing the loop.
